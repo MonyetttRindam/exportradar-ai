@@ -3,8 +3,13 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
 
 import duckdb
 import pandas as pd
@@ -17,9 +22,23 @@ from pydantic import BaseModel, Field
 from ml_service import LiveMLEngine
 
 # Portable self-contained paths (works identically on Windows local and Vercel Linux)
-BASE_DIR = Path(__file__).resolve().parent
 WEB_DIR = BASE_DIR.parent
-DATA_DIR = Path(os.environ.get("DATA_DIR", str(BASE_DIR / "data")))
+
+def _resolve_data_dir() -> Path:
+    candidates = []
+    if os.environ.get("DATA_DIR"):
+        candidates.append(Path(os.environ["DATA_DIR"]))
+    candidates.extend([
+        BASE_DIR / "data",
+        Path.cwd() / "data",
+        Path.cwd() / "backend" / "data",
+    ])
+    for c in candidates:
+        if (c / "manifest.json").exists():
+            return c
+    return BASE_DIR / "data"
+
+DATA_DIR = _resolve_data_dir()
 FRONTEND_DIST = WEB_DIR / "frontend" / "dist"
 IS_VERCEL = os.environ.get("VERCEL") == "1"
 
@@ -203,8 +222,11 @@ def health() -> Dict[str, Any]:
     return {
         "status": "ok",
         "runtime": "vercel" if IS_VERCEL else "local",
+        "data_dir": str(DATA_DIR),
+        "data_files_count": len(list(DATA_DIR.iterdir())) if DATA_DIR.exists() else 0,
         "ml_loaded": ml_engine.is_loaded,
         "ml_load_time_ms": ml_engine.load_time_ms,
+        "ml_last_error": ml_engine.last_error,
         "dataset": MANIFEST["dataset"],
         "models": {
             "m1_r2_mean": 0.8411,

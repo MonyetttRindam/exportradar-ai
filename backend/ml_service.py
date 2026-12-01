@@ -1,30 +1,58 @@
 from __future__ import annotations
 
+import ctypes
+import glob
 import json
 import os
+import site
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import xgboost as xgb
 
-try:
-    from catboost import CatBoostRegressor
-    HAS_CATBOOST = True
-except ImportError:
-    CatBoostRegressor = None  # type: ignore
-    HAS_CATBOOST = False
+
+def _ensure_libgomp_linux() -> None:
+    """
+    On minimal Linux serverless images (e.g. Vercel / AWS Lambda AL2023),
+    system libgomp.so.1 may be absent while scipy/xgboost wheels bundle it.
+    Preloading with RTLD_GLOBAL allows LightGBM/XGBoost to link cleanly.
+    """
+    if os.name == "nt" or sys.platform == "darwin":
+        return
+    try:
+        ctypes.CDLL("libgomp.so.1", mode=ctypes.RTLD_GLOBAL)
+        return
+    except OSError:
+        pass
+
+    search_roots = list(sys.path)
+    try:
+        search_roots.extend(site.getsitepackages())
+    except Exception:
+        pass
+
+    for root in search_roots:
+        if not root or not os.path.isdir(root):
+            continue
+        for pattern in ("*.libs/libgomp*.so*", "*/libgomp*.so*", "libgomp*.so*"):
+            for cand in glob.glob(os.path.join(root, pattern)):
+                try:
+                    ctypes.CDLL(cand, mode=ctypes.RTLD_GLOBAL)
+                    return
+                except OSError:
+                    continue
 
 
 class LiveMLEngine:
     """
-    Portable, memory-efficient, thread-capped lazy wrapper around ExportRadar AI's
-    trained Model 1 Ensemble (LightGBM + CatBoost + XGBoost) & Survival LightGBM.
-    Uses pure JSON category maps (zero pickle/joblib ABI dependency across Python/OS).
+    Portable, memory-efficient, lazy-imported wrapper around ExportRadar AI's
+    trained Model 1 Ensemble (LightGBM + XGBoost [+ optional CatBoost]) & Survival LightGBM.
+    Lazy-importing ML libraries keeps serverless cold-start fast and prevents
+    import-time crashes on /api/health or DuckDB query endpoints.
     """
 
     def __init__(self, data_dir: str | Path, max_threads: Optional[int] = None):
@@ -33,6 +61,7 @@ class LiveMLEngine:
         self.max_threads = max_threads if max_threads is not None else max(1, min(4, cpu_cnt))
         self._lock = threading.Lock()
         self._loaded = False
+        self.last_error: Optional[str] = None
 
         with open(self.data_dir / "manifest.json", "r", encoding="utf-8") as f:
             self.manifest = json.load(f)
@@ -40,18 +69,17 @@ class LiveMLEngine:
         m1 = self.manifest["model1_forecasting"]
         self.m1_features = m1["features"]
         self.m1_cat_cols = m1["categorical_features"]
-        self.weights = m1["ensemble_weights"]
+        self.weights = dict(m1["ensemble_weights"])
         self.shrink_tau = float(m1["shrinkage_params"]["tau"])
         self.shrink_scale = float(m1["shrinkage_params"]["scale"])
 
-        self.lgb_booster: Optional[lgb.Booster] = None
+        self.lgb_booster: Optional[Any] = None
         self.cb_model: Optional[Any] = None
-        self.xgb_model: Optional[xgb.XGBRegressor] = None
-        self.surv_booster: Optional[lgb.Booster] = None
+        self.xgb_model: Optional[Any] = None
+        self.surv_booster: Optional[Any] = None
         self.cat_enc_map: Optional[dict] = None
         self.xgb_cat_map: Optional[dict] = None
         self.load_time_ms: Optional[float] = None
-        self.use_catboost = HAS_CATBOOST and (os.environ.get("DISABLE_CATBOOST") != "1")
 
     @property
     def is_loaded(self) -> bool:
@@ -64,53 +92,68 @@ class LiveMLEngine:
             if self._loaded:
                 return
             t0 = time.perf_counter()
-            m1_art = self.manifest["model1_forecasting"]["artifacts"]
+            try:
+                _ensure_libgomp_linux()
+                import lightgbm as lgb
+                import xgboost as xgb
 
-            self.lgb_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["lgb"]))
-            self.surv_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["survival"]))
+                try:
+                    if os.environ.get("DISABLE_CATBOOST") == "1":
+                        CatBoostRegressor = None
+                    else:
+                        from catboost import CatBoostRegressor
+                except ImportError:
+                    CatBoostRegressor = None
 
-            if self.use_catboost and CatBoostRegressor is not None and (self.data_dir / m1_art["cb"]).exists():
-                self.cb_model = CatBoostRegressor(
-                    thread_count=self.max_threads,
-                    allow_writing_files=False,
-                )
-                self.cb_model.load_model(str(self.data_dir / m1_art["cb"]))
-            else:
-                self.cb_model = None
-                # Renormalize ensemble weights cleanly between LightGBM + XGBoost (top 2 models, R2=0.841)
-                w_lgb = float(self.weights["lgb"])
-                w_xgb = float(self.weights["xgb"])
-                tot = w_lgb + w_xgb
-                self.weights = {"lgb": round(w_lgb / tot, 4), "xgb": round(w_xgb / tot, 4), "cb": 0.0}
+                m1_art = self.manifest["model1_forecasting"]["artifacts"]
 
-            self.xgb_model = xgb.XGBRegressor(n_jobs=self.max_threads, device="cpu")
-            self.xgb_model.load_model(str(self.data_dir / m1_art["xgb"]))
-            self.xgb_model.set_params(n_jobs=self.max_threads, device="cpu")
+                self.lgb_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["lgb"]))
+                self.surv_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["survival"]))
 
-            # Load pure JSON category maps and restore numeric keys cleanly
-            with open(self.data_dir / "model1_cat_enc_map.json", "r", encoding="utf-8") as f:
-                raw_enc = json.load(f)
-            self.cat_enc_map = {}
-            for col, mapping in raw_enc.items():
-                parsed = {}
-                for k, v in mapping.items():
-                    try:
-                        parsed[int(k)] = int(v)
-                    except ValueError:
-                        parsed[k] = int(v)
-                self.cat_enc_map[col] = parsed
+                if CatBoostRegressor is not None and (self.data_dir / m1_art["cb"]).exists():
+                    self.cb_model = CatBoostRegressor(
+                        thread_count=self.max_threads,
+                        allow_writing_files=False,
+                    )
+                    self.cb_model.load_model(str(self.data_dir / m1_art["cb"]))
+                else:
+                    self.cb_model = None
+                    w_lgb = float(self.weights["lgb"])
+                    w_xgb = float(self.weights["xgb"])
+                    tot = w_lgb + w_xgb
+                    self.weights = {"lgb": round(w_lgb / tot, 4), "xgb": round(w_xgb / tot, 4), "cb": 0.0}
 
-            with open(self.data_dir / "model1_xgb_categories.json", "r", encoding="utf-8") as f:
-                raw_xgb = json.load(f)
-            self.xgb_cat_map = {
-                col: pd.Index(np.asarray(vals, dtype=np.int32))
-                for col, vals in raw_xgb.items()
-            }
+                self.xgb_model = xgb.XGBRegressor(n_jobs=self.max_threads, device="cpu")
+                self.xgb_model.load_model(str(self.data_dir / m1_art["xgb"]))
+                self.xgb_model.set_params(n_jobs=self.max_threads, device="cpu")
 
-            self.load_time_ms = round((time.perf_counter() - t0) * 1000, 1)
-            self._loaded = True
+                with open(self.data_dir / "model1_cat_enc_map.json", "r", encoding="utf-8") as f:
+                    raw_enc = json.load(f)
+                self.cat_enc_map = {}
+                for col, mapping in raw_enc.items():
+                    parsed = {}
+                    for k, v in mapping.items():
+                        try:
+                            parsed[int(k)] = int(v)
+                        except ValueError:
+                            parsed[k] = int(v)
+                    self.cat_enc_map[col] = parsed
 
-    def _predict_batch(self, df: pd.DataFrame) -> Dict[str, np.ndarray]:
+                with open(self.data_dir / "model1_xgb_categories.json", "r", encoding="utf-8") as f:
+                    raw_xgb = json.load(f)
+                self.xgb_cat_map = {
+                    col: pd.Index(np.asarray(vals, dtype=np.int32))
+                    for col, vals in raw_xgb.items()
+                }
+
+                self.load_time_ms = round((time.perf_counter() - t0) * 1000, 1)
+                self.last_error = None
+                self._loaded = True
+            except Exception as e:
+                self.last_error = f"{type(e).__name__}: {e}"
+                raise
+
+    def _predict_batch(self, df: pd.DataFrame) -> Dict[str, Any]:
         X = df[self.m1_features].copy()
         for c in self.m1_cat_cols:
             X[c] = X[c].map(self.cat_enc_map[c]).fillna(-1).astype("int32")

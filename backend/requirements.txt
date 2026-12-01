@@ -4,6 +4,5 @@ duckdb>=1.1.0
 numpy>=1.26.0
 pandas>=2.2.0
 lightgbm>=4.5.0
-catboost>=1.2.7
 xgboost-cpu>=3.0.0; sys_platform == "linux"
 xgboost>=3.0.0; sys_platform != "linux"

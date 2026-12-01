@@ -353,17 +353,24 @@ export default function SimulatorTab({ country, initialHs6, onMlLoaded }) {
                 </div>
                 <div className="space-y-1.5 text-xs font-mono-num">
                   <div className="flex justify-between">
-                    <span className="text-[var(--text-secondary)]">LightGBM ({(result.weights.lgb * 100).toFixed(0)}%)</span>
+                    <span className="text-[var(--text-secondary)]">LightGBM ({(result.weights.lgb * 100).toFixed(1)}%)</span>
                     <span className="font-bold text-[var(--text-primary)]">{fmtUSD(result.scenario.lgb_usd)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[var(--text-secondary)]">XGBoost ({(result.weights.xgb * 100).toFixed(1)}%)</span>
                     <span className="font-bold text-[var(--text-primary)]">{fmtUSD(result.scenario.xgb_usd)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-[var(--text-secondary)]">CatBoost ({(result.weights.cb * 100).toFixed(1)}%)</span>
-                    <span className="font-bold text-[var(--text-primary)]">{fmtUSD(result.scenario.cb_usd)}</span>
-                  </div>
+                  {result.scenario.cb_usd != null ? (
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">CatBoost ({(result.weights.cb * 100).toFixed(1)}%)</span>
+                      <span className="font-bold text-[var(--text-primary)]">{fmtUSD(result.scenario.cb_usd)}</span>
+                    </div>
+                  ) : (
+                    <div className="flex justify-between">
+                      <span className="text-[var(--text-secondary)]">Survival LightGBM</span>
+                      <span className="font-bold text-[#047857] dark:text-emerald-400">{result.scenario.survival_pct.toFixed(2)}%</span>
+                    </div>
+                  )}
                 </div>
               </div>
 

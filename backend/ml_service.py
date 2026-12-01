@@ -11,7 +11,13 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 import xgboost as xgb
-from catboost import CatBoostRegressor
+
+try:
+    from catboost import CatBoostRegressor
+    HAS_CATBOOST = True
+except ImportError:
+    CatBoostRegressor = None  # type: ignore
+    HAS_CATBOOST = False
 
 
 class LiveMLEngine:
@@ -39,12 +45,13 @@ class LiveMLEngine:
         self.shrink_scale = float(m1["shrinkage_params"]["scale"])
 
         self.lgb_booster: Optional[lgb.Booster] = None
-        self.cb_model: Optional[CatBoostRegressor] = None
+        self.cb_model: Optional[Any] = None
         self.xgb_model: Optional[xgb.XGBRegressor] = None
         self.surv_booster: Optional[lgb.Booster] = None
         self.cat_enc_map: Optional[dict] = None
         self.xgb_cat_map: Optional[dict] = None
         self.load_time_ms: Optional[float] = None
+        self.use_catboost = HAS_CATBOOST and (os.environ.get("DISABLE_CATBOOST") != "1")
 
     @property
     def is_loaded(self) -> bool:
@@ -62,11 +69,19 @@ class LiveMLEngine:
             self.lgb_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["lgb"]))
             self.surv_booster = lgb.Booster(model_file=str(self.data_dir / m1_art["survival"]))
 
-            self.cb_model = CatBoostRegressor(
-                thread_count=self.max_threads,
-                allow_writing_files=False,
-            )
-            self.cb_model.load_model(str(self.data_dir / m1_art["cb"]))
+            if self.use_catboost and CatBoostRegressor is not None and (self.data_dir / m1_art["cb"]).exists():
+                self.cb_model = CatBoostRegressor(
+                    thread_count=self.max_threads,
+                    allow_writing_files=False,
+                )
+                self.cb_model.load_model(str(self.data_dir / m1_art["cb"]))
+            else:
+                self.cb_model = None
+                # Renormalize ensemble weights cleanly between LightGBM + XGBoost (top 2 models, R2=0.841)
+                w_lgb = float(self.weights["lgb"])
+                w_xgb = float(self.weights["xgb"])
+                tot = w_lgb + w_xgb
+                self.weights = {"lgb": round(w_lgb / tot, 4), "xgb": round(w_xgb / tot, 4), "cb": 0.0}
 
             self.xgb_model = xgb.XGBRegressor(n_jobs=self.max_threads, device="cpu")
             self.xgb_model.load_model(str(self.data_dir / m1_art["xgb"]))
@@ -101,7 +116,7 @@ class LiveMLEngine:
             X[c] = X[c].map(self.cat_enc_map[c]).fillna(-1).astype("int32")
 
         d_lgb = self.lgb_booster.predict(X, num_threads=self.max_threads)
-        d_cb = self.cb_model.predict(X, thread_count=self.max_threads)
+        d_cb = self.cb_model.predict(X, thread_count=self.max_threads) if self.cb_model is not None else None
 
         X_xgb = X.copy()
         for c in self.m1_cat_cols:
@@ -116,11 +131,14 @@ class LiveMLEngine:
             )
         )
 
-        delta_raw = (
-            self.weights["lgb"] * d_lgb
-            + self.weights["cb"] * d_cb
-            + self.weights["xgb"] * d_xgb
-        )
+        if d_cb is not None:
+            delta_raw = (
+                self.weights["lgb"] * d_lgb
+                + self.weights["cb"] * d_cb
+                + self.weights["xgb"] * d_xgb
+            )
+        else:
+            delta_raw = self.weights["lgb"] * d_lgb + self.weights["xgb"] * d_xgb
         delta_shrunk = delta_raw * lam
 
         def to_usd(delta_arr: np.ndarray) -> np.ndarray:
@@ -129,7 +147,7 @@ class LiveMLEngine:
 
         ens_usd_cond = to_usd(delta_shrunk)
         lgb_usd = to_usd(d_lgb * lam)
-        cb_usd = to_usd(d_cb * lam)
+        cb_usd = to_usd(d_cb * lam) if d_cb is not None else None
         xgb_usd = to_usd(d_xgb * lam)
 
         surv_prob = np.clip(self.surv_booster.predict(X, num_threads=self.max_threads), 0.0, 1.0)
@@ -221,7 +239,7 @@ class LiveMLEngine:
                 "expected_usd": round(base_exp, 2),
                 "survival_pct": round(float(res["surv_prob"][0] * 100.0), 2),
                 "lgb_usd": round(float(res["lgb_usd"][0]), 2),
-                "cb_usd": round(float(res["cb_usd"][0]), 2),
+                "cb_usd": round(float(res["cb_usd"][0]), 2) if res["cb_usd"] is not None else None,
                 "xgb_usd": round(float(res["xgb_usd"][0]), 2),
                 "shrinkage_lambda": round(float(res["lambda"][0]), 4),
             },
@@ -231,7 +249,7 @@ class LiveMLEngine:
                 "expected_usd": round(scen_exp, 2),
                 "survival_pct": round(float(res["surv_prob"][1] * 100.0), 2),
                 "lgb_usd": round(float(res["lgb_usd"][1]), 2),
-                "cb_usd": round(float(res["cb_usd"][1]), 2),
+                "cb_usd": round(float(res["cb_usd"][1]), 2) if res["cb_usd"] is not None else None,
                 "xgb_usd": round(float(res["xgb_usd"][1]), 2),
                 "shrinkage_lambda": round(float(res["lambda"][1]), 4),
             },

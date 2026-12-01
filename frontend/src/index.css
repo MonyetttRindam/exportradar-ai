@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f4f6fa;
+  --bg-surface: #ffffff;
+  --bg-surface-solid: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-subtle: #dce3ee;
+  --border-strong: #93b4e0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --gov-navy: #0b2247;
+  --gov-navy-light: #15356b;
+  --gov-blue: #1d4ed8;
+  --gov-emerald: #047857;
+  --gov-gold: #b45309;
+  --gov-crimson: #be123c;
+  --grid-dot: rgba(15, 42, 86, 0.055);
+  --map-land: #d8e3ef;
+  --map-stroke: #b5c6da;
+  --map-ocean: #edf3fa;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px -12px rgba(11, 34, 71, 0.12);
+}
+
+.dark {
+  --bg-canvas: #070d19;
+  --bg-surface: #0f172a;
+  --bg-surface-solid: #0f172a;
+  --bg-subtle: #162238;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(56, 189, 248, 0.35);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --gov-navy: #061329;
+  --gov-navy-light: #0f254a;
+  --gov-blue: #38bdf8;
+  --gov-emerald: #34d399;
+  --gov-gold: #f59e0b;
+  --gov-crimson: #fb7185;
+  --grid-dot: rgba(56, 189, 248, 0.06);
+  --map-land: #17263f;
+  --map-stroke: #243c61;
+  --map-ocean: #091324;
+  --card-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.45);
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.bg-gov-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+
+.gov-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--card-shadow);
+}
+
+.gov-card-hover {
+  transition: border-color 0.18s ease, transform 0.18s ease;
+}
+
+.gov-card-hover:hover {
+  border-color: var(--border-strong);
+}
+
+@keyframes radarSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes tradeFlow {
+  from { stroke-dashoffset: 36; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes pulseRing {
+  0% { transform: scale(0.85); opacity: 0.65; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+.animate-radar-spin {
+  animation: radarSpin 9s linear infinite;
+  will-change: transform;
+}
+
+.animate-trade-arc {
+  stroke-dasharray: 6 6;
+  animation: tradeFlow 2.2s linear infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulseRing 2.6s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+/* Promote static map layer to its own GPU texture so overlay animation never repaints 176 polygons */
+.gpu-layer {
+  transform: translateZ(0);
+  contain: layout style paint;
+}
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.32); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(29, 78, 216, 0.55); }

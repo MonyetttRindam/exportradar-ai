@@ -1,0 +1,39 @@
+{
+  "best_model": "Spatial Gravity Ensemble (LGB+XGB +CEPII +WDI)",
+  "oot_test_year": 2024,
+  "train_rows": 1050000,
+  "test_rows": 500000,
+  "v4_benchmark_r2": 0.5943,
+  "results": [
+    {
+      "Model": "Spatial Gravity Ensemble (LGB+XGB +CEPII +WDI)",
+      "OOT_2024_R2": 0.6301270612670479,
+      "OOT_2024_RMSE": 2.0637783681945905,
+      "OOT_2024_MAE": 1.5642804474241625
+    },
+    {
+      "Model": "Spatial Gravity XGBoost (+CEPII +WDI +HS4 +Neighbor)",
+      "OOT_2024_R2": 0.6291171415086152,
+      "OOT_2024_RMSE": 2.0665939699002687,
+      "OOT_2024_MAE": 1.566978649448832
+    },
+    {
+      "Model": "Spatial Gravity LightGBM (+CEPII +WDI +HS4 +Neighbor)",
+      "OOT_2024_R2": 0.626867786312336,
+      "OOT_2024_RMSE": 2.0728513055137334,
+      "OOT_2024_MAE": 1.571979194970453
+    },
+    {
+      "Model": "Spatial Gravity CatBoost (+CEPII +WDI +HS4 +Neighbor)",
+      "OOT_2024_R2": 0.6235227213685326,
+      "OOT_2024_RMSE": 2.082121948902212,
+      "OOT_2024_MAE": 1.583890120698986
+    },
+    {
+      "Model": "Baseline Gravity LightGBM (Tanpa Koridor & CEPII/WDI)",
+      "OOT_2024_R2": 0.5775129801781957,
+      "OOT_2024_RMSE": 2.2056848609136597,
+      "OOT_2024_MAE": 1.6954391645452833
+    }
+  ]
+}

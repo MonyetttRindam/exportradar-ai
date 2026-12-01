@@ -1,0 +1,246 @@
+{
+  "project": "ExportRadar AI",
+  "created_at": "2026-11-27T19:17:23.341476",
+  "dataset": {
+    "source": "CEPII BACI + CEPII Gravity V202211 + World Bank WDI (2015-2024)",
+    "hs_revision": "HS17",
+    "version": "V202601",
+    "years": [
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024
+    ],
+    "total_master_rows": 89207221
+  },
+  "model1_forecasting": {
+    "features": [
+      "exporter_code",
+      "product_code",
+      "hs2",
+      "log1p_trade_usd",
+      "log1p_qty_ton",
+      "has_quantity_ton",
+      "log1p_unit_value",
+      "importer_count",
+      "log1p_importer_count",
+      "log1p_avg_trade_per_importer",
+      "top_importer_share",
+      "importer_hhi",
+      "log1p_prod_global_trade",
+      "prod_exporter_count",
+      "log1p_exp_global_trade",
+      "exp_product_count",
+      "log1p_exp_hs2_trade",
+      "exp_hs2_prod_count",
+      "prod_market_share_pct",
+      "exporter_portfolio_share_pct",
+      "exp_hs2_share_pct",
+      "log1p_rca_index",
+      "imputed_share",
+      "review_share",
+      "scale_x_reach",
+      "rca_x_global",
+      "conc_x_scale",
+      "log1p_exp_gdp",
+      "exp_gdp_growth_pct",
+      "log1p_exp_gdpcap",
+      "imp_w_gdp_growth_pct",
+      "log1p_imp_w_gdpcap",
+      "log1p_imp_w_gdp"
+    ],
+    "categorical_features": [
+      "exporter_code",
+      "product_code",
+      "hs2"
+    ],
+    "target_strategy": "Macro-Demeaned Delta (Huber) + Bayesian Scale-Adaptive Shrinkage",
+    "shrinkage_params": {
+      "tau": 17.5,
+      "scale": 2.2
+    },
+    "ensemble_weights": {
+      "lgb": 0.44,
+      "cb": 0.126,
+      "xgb": 0.434
+    },
+    "expanding_window_summary": [
+      {
+        "Rank": 1,
+        "Model": "Ensemble (LGB+CB+XGB)",
+        "R2_Mean": 0.8411366667009263,
+        "R2_Std": 0.006878070557840847,
+        "RMSE_Mean": 1.5922260669730302,
+        "MAE_Mean": 1.0117346232387674,
+        "WAPE_USD_Mean": 23.003051836646286,
+        "WAPE_USD_Std": 3.7802629326344035,
+        "MdAPE_USD_Mean": 51.21029785481879
+      },
+      {
+        "Rank": 2,
+        "Model": "XGBoost",
+        "R2_Mean": 0.8407131392757741,
+        "R2_Std": 0.00680067915893716,
+        "RMSE_Mean": 1.594359793598271,
+        "MAE_Mean": 1.0137674076113634,
+        "WAPE_USD_Mean": 22.914395616006395,
+        "WAPE_USD_Std": 3.607660087512429,
+        "MdAPE_USD_Mean": 51.34781155627739
+      },
+      {
+        "Rank": 3,
+        "Model": "LightGBM",
+        "R2_Mean": 0.8403210715030613,
+        "R2_Std": 0.006695391087640178,
+        "RMSE_Mean": 1.5963096687873697,
+        "MAE_Mean": 1.0145803817589758,
+        "WAPE_USD_Mean": 23.154269518172942,
+        "WAPE_USD_Std": 4.044129036394577,
+        "MdAPE_USD_Mean": 51.35499919064366
+      },
+      {
+        "Rank": 4,
+        "Model": "CatBoost",
+        "R2_Mean": 0.8380202606226261,
+        "R2_Std": 0.006552935354622879,
+        "RMSE_Mean": 1.6078494962682837,
+        "MAE_Mean": 1.0234882700011425,
+        "WAPE_USD_Mean": 23.09920492633387,
+        "WAPE_USD_Std": 3.8840791002705957,
+        "MdAPE_USD_Mean": 51.60406067618669
+      },
+      {
+        "Rank": 5,
+        "Model": "Naive Baseline (y_t)",
+        "R2_Mean": 0.7958627630168247,
+        "R2_Std": 0.006662669669644297,
+        "RMSE_Mean": 1.8049669857967257,
+        "MAE_Mean": 1.1022237628047449,
+        "WAPE_USD_Mean": 22.82914305492321,
+        "WAPE_USD_Std": 3.2263943565917046,
+        "MdAPE_USD_Mean": 51.65773065067415
+      }
+    ],
+    "survival_cv_mean_roc_auc": 0.9290147501906085,
+    "survival_cv_mean_brier": 0.06811116867947882,
+    "artifacts": {
+      "lgb": "model1_forecast_lgb.txt",
+      "cb": "model1_forecast_cb.cbm",
+      "xgb": "model1_forecast_xgb.json",
+      "xgb_categories": "model1_xgb_categories.joblib",
+      "cat_enc_map": "model1_cat_enc_map.joblib",
+      "survival": "model1_survival_lgb.txt",
+      "forecast_2025": "forecast_2025.parquet"
+    }
+  },
+  "model2_market_radar": {
+    "best_model": "Spatial Gravity Ensemble (LGB+XGB +CEPII +WDI)",
+    "features": [
+      "exporter_code",
+      "importer_code",
+      "product_code",
+      "hs2",
+      "hs4",
+      "log1p_exp_total_prev",
+      "log1p_exp_prod_prev",
+      "exp_prod_reach_prev",
+      "log1p_imp_total_prev",
+      "log1p_imp_prod_prev",
+      "imp_supplier_count_prev",
+      "imp_supplier_hhi_prev",
+      "log1p_exp_rca_prev",
+      "exp_prod_med_log_prev",
+      "exp_prod_q75_log_prev",
+      "imp_prod_med_log_prev",
+      "imp_prod_q75_log_prev",
+      "log1p_prod_glob_prev",
+      "prod_glob_med_log_prev",
+      "log1p_tinbergen_prev",
+      "log1p_exp_avg_ticket_prev",
+      "log1p_imp_avg_ticket_prev",
+      "log_uv_gap_prev",
+      "log1p_bi_all_excl_k_prev",
+      "bi_hs6_breadth_excl_k_prev",
+      "bi_all_med_log_prev",
+      "log1p_bi_hs2_excl_k_prev",
+      "bi_hs2_breadth_excl_k_prev",
+      "bi_hs2_med_log_prev",
+      "log1p_bi_hs4_excl_k_prev",
+      "bi_hs4_breadth_excl_k_prev",
+      "log1p_bilateral_intensity_prev",
+      "log1p_hs2_corridor_intensity_prev",
+      "bi_share_of_exp_prev",
+      "bi_share_of_imp_prev",
+      "log1p_rev_bi_j_to_i_prev",
+      "rev_bi_hs6_breadth_prev",
+      "log1p_exp_k_to_j_nbrs_prev",
+      "exp_k_to_j_nbr_cnt_prev",
+      "log1p_imp_k_from_i_nbrs_prev",
+      "imp_k_from_i_nbr_cnt_prev",
+      "log1p_distw",
+      "contig",
+      "comlang_off",
+      "comcol",
+      "comleg_posttrans",
+      "comrelig",
+      "log1p_sci_2021",
+      "diplo_disagreement",
+      "fta_wto",
+      "gmt_diff_hours",
+      "log1p_gdp_exp_prev",
+      "log1p_gdp_imp_prev",
+      "log1p_gdpcap_exp_prev",
+      "log1p_gdpcap_imp_prev",
+      "linder_gdpcap_gap_prev",
+      "log_tinbergen_over_dist"
+    ],
+    "categorical_features": [
+      "exporter_code",
+      "importer_code",
+      "product_code",
+      "hs2",
+      "hs4"
+    ],
+    "oot_2024_eval": [
+      {
+        "Model": "Spatial Gravity Ensemble (LGB+XGB +CEPII +WDI)",
+        "OOT_2024_R2": 0.6301270612670479,
+        "OOT_2024_RMSE": 2.0637783681945905,
+        "OOT_2024_MAE": 1.5642804474241625
+      },
+      {
+        "Model": "Spatial Gravity XGBoost (+CEPII +WDI +HS4 +Neighbor)",
+        "OOT_2024_R2": 0.6291171415086152,
+        "OOT_2024_RMSE": 2.0665939699002687,
+        "OOT_2024_MAE": 1.566978649448832
+      },
+      {
+        "Model": "Spatial Gravity LightGBM (+CEPII +WDI +HS4 +Neighbor)",
+        "OOT_2024_R2": 0.626867786312336,
+        "OOT_2024_RMSE": 2.0728513055137334,
+        "OOT_2024_MAE": 1.571979194970453
+      },
+      {
+        "Model": "Spatial Gravity CatBoost (+CEPII +WDI +HS4 +Neighbor)",
+        "OOT_2024_R2": 0.6235227213685326,
+        "OOT_2024_RMSE": 2.082121948902212,
+        "OOT_2024_MAE": 1.583890120698986
+      },
+      {
+        "Model": "Baseline Gravity LightGBM (Tanpa Koridor & CEPII/WDI)",
+        "OOT_2024_R2": 0.5775129801781957,
+        "OOT_2024_RMSE": 2.2056848609136597,
+        "OOT_2024_MAE": 1.6954391645452833
+      }
+    ],
+    "artifacts": {
+      "gravity_model": "model2_gravity_lgb.txt",
+      "indonesia_opportunities": "indonesia_opportunities.parquet",
+      "indonesia_top15": "indonesia_top15.csv"
+    }
+  }
+}
